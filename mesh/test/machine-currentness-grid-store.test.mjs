@@ -21,7 +21,7 @@ function authority(overrides = {}) {
     roles: ['researcher'],
     scopes: ['intent:execute', 'memory:read'],
     lifetime: 'session',
-    expires_at: '2027-01-01T00:00:00.000Z',
+    expires_at: '2099-01-01T00:00:00.000Z',
     runtime: {
       id: 'runtime.currentness.grid.1',
       kind: 'local-process',
@@ -79,7 +79,7 @@ function mutation({
     intent_id: intentId,
     issued_at: effectiveAt,
     effective_at: effectiveAt,
-    expires_at: '2026-11-20T09:55:30.000Z',
+    expires_at: '2099-01-01T00:00:30.000Z',
     command_id: `machine_cmd_${sha256(intentId)}`
   };
   const authorizationDigest = digestObject(authorization);
