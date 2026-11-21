@@ -67,7 +67,7 @@ function initializeCommand(root) {
     intent_id: intentId,
     issued_at: '2026-11-19T20:00:00.000Z',
     effective_at: '2026-11-19T20:00:00.000Z',
-    expires_at: '2026-11-20T20:00:00.000Z',
+    expires_at: '2099-01-01T00:00:30.000Z',
     command_id: `machine_cmd_${sha256(intentId)}`
   };
   const authorizationDigest = digestObject(authorization);
