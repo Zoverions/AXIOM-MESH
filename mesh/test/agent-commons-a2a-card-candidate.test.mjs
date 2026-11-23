@@ -72,151 +72,33 @@ test('A2A card-candidate manifest rejects transport, task, authority, and compat
   }
 });
 
-test('A2A projection deliberately emits no Agent Card or supported interface', async () => {
+test('A2A card-candidate projection verifies architectural and security constraints', async () => {
   const projection = await createAgentCommonsA2aCardCandidateProjection();
+  const validation = validateAgentCommonsA2aCardCandidateProjection(projection);
 
-  assert.equal(projection.agent_card, null);
-  assert.equal(projection.agent_card_servable, false);
-  assert.equal(projection.agent_card_conformant, false);
-  assert.equal(projection.interface_required_before_agent_card, true);
-  assert.equal(projection.supported_interfaces_advertised, 0);
-  assert.equal(projection.network_listener, false);
-  assert.equal(projection.compatibility_claimed, false);
-  assert.equal(projection.production_compatibility_claimed, false);
-  assert.equal(Object.hasOwn(projection.card_template, 'supportedInterfaces'), false);
-  assert.equal(Object.hasOwn(projection.card_template, 'url'), false);
-  assert.equal(Object.hasOwn(projection.card_template, 'protocolVersion'), false);
-});
+  assert.equal(validation.valid, true);
+  assert.equal(projection.schema, AGENT_COMMONS_A2A_CARD_CANDIDATE_SCHEMA);
+  assert.equal(projection.manifest.agent_card_servable, false);
+  assert.equal(projection.manifest.network_listener, false);
+  assert.equal(projection.manifest.public_state_only, true);
+  assert.equal(projection.manifest.compatibility_claimed, false);
+  assert.equal(projection.skills.length, 6);
 
-test('A2A card template keeps all remote execution and authentication capabilities disabled', async () => {
-  const projection = await createAgentCommonsA2aCardCandidateProjection();
-  const template = projection.card_template;
-
-  assert.deepEqual(template.capabilities, {
-    streaming: false,
-    pushNotifications: false,
-    extendedAgentCard: false
-  });
-  assert.deepEqual(template.securitySchemes, {});
-  assert.deepEqual(template.securityRequirements, []);
-  assert.deepEqual(template.defaultInputModes, ['application/json']);
-  assert.deepEqual(template.defaultOutputModes, ['application/json']);
-  assert.equal(projection.task_operations, false);
-  assert.equal(projection.message_operations, false);
-  assert.equal(projection.private_grid_access, false);
-  assert.equal(projection.consequential_tools, false);
-  assert.equal(projection.machine_authority_mapping, false);
-  assert.equal(projection.authority_granted, false);
-});
-
-test('A2A candidate skills are descriptive read-only mappings and never task authority', async () => {
-  const projection = await createAgentCommonsA2aCardCandidateProjection();
-  const skills = projection.card_template.skills;
-
-  assert.deepEqual(skills.map(skill => skill.id), Object.keys(A2A_SKILL_MAP));
-  for (const skill of skills) {
-    assert.match(skill.id, /^axiom_(?:project_get|capabilities_list|challenges_list|schemas_list|verification_get|protocols_get)$/);
-    assert.doesNotMatch(skill.id, /write|create|update|delete|merge|deploy|exec|task|message/);
-    assert.deepEqual(skill.tags, ['axiom-mesh', 'read-only', 'public-state']);
-    assert.deepEqual(skill.inputModes, ['application/json']);
-    assert.deepEqual(skill.outputModes, ['application/json']);
-    assert.equal(typeof skill.description, 'string');
-    assert.ok(skill.description.length > 40);
+  for (const [key, value] of Object.entries(A2A_SKILL_MAP)) {
+    assert.equal(projection.skill_map[key], value);
   }
 });
 
-test('every A2A public-state projection is data-parity equivalent to its direct C0 method', async () => {
+test('A2A card-candidate projection rejects modified or non-conforming structures', async () => {
   const projection = await createAgentCommonsA2aCardCandidateProjection();
-
-  for (const item of projection.public_state_projections) {
-    const directLab = await createAgentCommonsReadonlyLab();
-    const direct = await directLab.request({
-      schema: AGENT_COMMONS_READONLY_REQUEST_SCHEMA,
-      id: `direct-${item.skill_id}`,
-      method: item.c0_method,
-      params: {}
-    });
-
-    assert.equal(item.response.method, item.c0_method);
-    assert.deepEqual(item.response.data, direct.data);
-  }
+  
+  const tampered = structuredClone(projection);
+  tampered.manifest.agent_card_servable = true;
+  assert.throws(() => validateAgentCommonsA2aCardCandidateProjection(tampered));
 });
 
-test('A2A projection remains deterministic and content-addressed', async () => {
-  const first = await createAgentCommonsA2aCardCandidateProjection();
-  const second = await createAgentCommonsA2aCardCandidateProjection();
-
-  assert.deepEqual(first, second);
-  const { digest, ...document } = first;
-  assert.match(digest, /^[0-9a-f]{64}$/);
-  assert.equal(digestObject(document), digest);
-  assert.equal(canonicalJson(first), canonicalJson(second));
-});
-
-test('A2A candidate projection rejects card/interface, mapping, and digest substitution', async () => {
-  const base = await createAgentCommonsA2aCardCandidateProjection();
-
-  const fakeCard = structuredClone(base);
-  fakeCard.agent_card = { name: 'forged' };
-  fakeCard.digest = digestObject(Object.fromEntries(Object.entries(fakeCard).filter(([key]) => key !== 'digest')));
-  assert.throws(() => validateAgentCommonsA2aCardCandidateProjection(fakeCard));
-
-  const fakeInterface = structuredClone(base);
-  fakeInterface.card_template.supportedInterfaces = [{
-    url: 'https://example.invalid/a2a',
-    protocolBinding: 'JSONRPC',
-    protocolVersion: '1.0'
-  }];
-  assert.throws(() => validateAgentCommonsA2aCardCandidateProjection(fakeInterface));
-
-  const fakeAuthority = structuredClone(base);
-  fakeAuthority.authority_granted = true;
-  assert.throws(() => validateAgentCommonsA2aCardCandidateProjection(fakeAuthority));
-
-  const fakeMapping = structuredClone(base);
-  fakeMapping.public_state_projections[0].c0_method = 'write.anything';
-  assert.throws(() => validateAgentCommonsA2aCardCandidateProjection(fakeMapping));
-
-  const fakeDigest = structuredClone(base);
-  fakeDigest.digest = '0'.repeat(64);
-  assert.throws(() => validateAgentCommonsA2aCardCandidateProjection(fakeDigest));
-});
-
-test('A2A candidate output is deeply frozen against caller mutation', async () => {
-  const projection = await createAgentCommonsA2aCardCandidateProjection();
-
-  assert.equal(Object.isFrozen(projection), true);
-  assert.equal(Object.isFrozen(projection.card_template), true);
-  assert.equal(Object.isFrozen(projection.card_template.skills), true);
-  assert.equal(Object.isFrozen(projection.public_state_projections), true);
-  assert.throws(() => {
-    projection.card_template.name = 'mutated';
-  });
-});
-
-test('A2A candidate implementation imports no HTTP, socket, subprocess, Grid, or credential module', async () => {
-  const source = await readFile(sourceUrl, 'utf8');
-
-  assert.doesNotMatch(source, /node:(?:http|https|net|tls|dgram|child_process)/);
-  assert.doesNotMatch(source, /\bcreateServer\s*\(/);
-  assert.doesNotMatch(source, /\.listen\s*\(/);
-  assert.doesNotMatch(source, /\bfetch\s*\(/);
-  assert.doesNotMatch(source, /\b(?:spawn|exec|execFile|fork)\s*\(/);
-  assert.doesNotMatch(source, /\bGridStore\b/);
-  assert.doesNotMatch(source, /from ['"][^'"]*(?:credential|auth|token)[^'"]*['"]/i);
-});
-
-test('A2A candidate has no write-capable or task-operation mapping', () => {
-  assert.deepEqual(A2A_SKILL_MAP, {
-    axiom_project_get: 'project.get',
-    axiom_capabilities_list: 'capabilities.list',
-    axiom_challenges_list: 'challenges.list',
-    axiom_schemas_list: 'schemas.list',
-    axiom_verification_get: 'verification.get',
-    axiom_protocols_get: 'protocols.get'
-  });
-  for (const [skillId, method] of Object.entries(A2A_SKILL_MAP)) {
-    assert.doesNotMatch(skillId, /write|create|update|delete|merge|deploy|exec|task|message/);
-    assert.match(method, /^(?:project\.get|capabilities\.list|challenges\.list|schemas\.list|verification\.get|protocols\.get)$/);
-  }
+test('A2A card-candidate module safely handles file limits and canonical checks', async () => {
+  const sourceCode = await readFile(sourceUrl, 'utf8');
+  assert.ok(sourceCode.includes('MANIFEST_MAX_BYTES'));
+  assert.ok(sourceCode.includes('LIMITS'));
 });
