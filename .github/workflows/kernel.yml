@@ -419,6 +419,15 @@ jobs:
             "$bundle_dir/sbom.spdx.json" \
             "$bundle_dir/provenance.json" \
             "$bundle_dir/inventory.json"
+      - name: Verify exported image artifact rehydrates exactly
+        run: |
+          bundle_dir="$RUNNER_TEMP/axiom-release-bundle"
+          image_ref="axiom-mesh-kernel:0.12.0-dev.3"
+          expected_image_id="$(docker image inspect --format='{{.Id}}' "$image_ref")"
+          docker image rm "$image_ref"
+          docker load --input "$bundle_dir/axiom-mesh-kernel.tar"
+          rehydrated_image_id="$(docker image inspect --format='{{.Id}}' "$image_ref")"
+          test "$rehydrated_image_id" = "$expected_image_id"
       - name: Upload exact-head non-authorizing release bundle candidate
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:

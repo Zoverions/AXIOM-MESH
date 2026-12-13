@@ -38,6 +38,10 @@ test('container CI assembles an exact-head non-authorizing release bundle candid
   assert.ok(source.includes('axiom-release-bundle-candidate-${{ github.sha }}'));
   assert.ok(source.includes('mesh/.data/release/0.12.0-dev.3/sbom.spdx.json'));
   assert.ok(source.includes('mesh/.data/release/0.12.0-dev.3/provenance.json'));
+  assert.ok(source.includes('Verify exported image artifact rehydrates exactly'));
+  assert.ok(source.includes('docker image rm "$image_ref"'));
+  assert.ok(source.includes('docker load --input "$bundle_dir/axiom-mesh-kernel.tar"'));
+  assert.ok(source.includes('test "$rehydrated_image_id" = "$expected_image_id"'));
   assert.equal(source.includes('release_ready: true'), false);
   assert.equal(source.includes('production_promoted: true'), false);
 });
