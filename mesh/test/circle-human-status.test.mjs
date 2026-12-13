@@ -407,7 +407,16 @@ test('future deadlines are allowed but future occurrence or effective timestamps
       f.packageDocument.exports=[];
     }],
     ['membership status_effective_at',f=>{f.packageDocument.memberships[0].status_effective_at='2026-09-26T12:00:00.000Z';}],
-    ['proposal created_at',f=>{f.packageDocument.proposals[0].created_at='2026-09-26T10:00:00.000Z';f.packageDocument.proposals[0].closes_at='2026-09-27T10:00:00.000Z';}],
+    ['proposal created_at',f=>{
+      f.packageDocument.proposals[0].created_at='2026-09-26T10:00:00.000Z';
+      f.packageDocument.proposals[0].closes_at='2026-09-27T10:00:00.000Z';
+      // Remove records whose chronology depends on the proposal so the valid
+      // package reaches the projection's explicit assessedAt check.
+      f.packageDocument.tasks=[];
+      f.packageDocument.decisions=[];
+      f.packageDocument.appeals=[];
+      f.packageDocument.exports=[];
+    }],
     ['task created_at',f=>{f.packageDocument.tasks[0].created_at='2026-09-26T10:00:00.000Z';f.packageDocument.tasks[0].due_at='2026-09-27T10:00:00.000Z';}],
     ['decision decided_at',f=>{f.packageDocument.decisions[0].decided_at='2026-09-26T10:00:00.000Z';}],
     ['appeal filed_at',f=>{addAppeal(f,'open');f.packageDocument.appeals[0].filed_at='2026-09-26T10:00:00.000Z';}],
