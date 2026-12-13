@@ -435,6 +435,33 @@ jobs:
           path: ${{ runner.temp }}/axiom-release-bundle
           if-no-files-found: error
           retention-days: 30
+      - name: Download uploaded release bundle into an isolated directory
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: axiom-release-bundle-candidate-${{ github.sha }}
+          path: ${{ runner.temp }}/axiom-release-bundle-redownload
+      - name: Verify downloaded release bundle matches its exact inventory
+        run: |
+          download_dir="$RUNNER_TEMP/axiom-release-bundle-redownload"
+          verified_inventory="$RUNNER_TEMP/axiom-release-bundle-redownload-inventory.json"
+          created_at="$(
+            node --input-type=module -e "
+              import { readFileSync } from 'node:fs';
+              const inventory = JSON.parse(readFileSync(process.argv[1], 'utf8'));
+              process.stdout.write(inventory.generated_at);
+            " "$download_dir/inventory.json"
+          )"
+          node mesh/src/release-bundle-candidate.mjs \
+            "$GITHUB_SHA" \
+            "0.12.0-dev.3" \
+            "$created_at" \
+            "$download_dir/source.tar" \
+            "$download_dir/axiom-mesh-kernel.tar" \
+            "$download_dir/documentation.tar" \
+            "$download_dir/sbom.spdx.json" \
+            "$download_dir/provenance.json" \
+            "$verified_inventory"
+          cmp -- "$download_dir/inventory.json" "$verified_inventory"
       - name: Run container readiness and sign host ingress observation
         working-directory: mesh
         run: |
