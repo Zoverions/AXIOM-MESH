@@ -42,6 +42,10 @@ test('container CI assembles an exact-head non-authorizing release bundle candid
   assert.ok(source.includes('docker image rm "$image_ref"'));
   assert.ok(source.includes('docker load --input "$bundle_dir/axiom-mesh-kernel.tar"'));
   assert.ok(source.includes('test "$rehydrated_image_id" = "$expected_image_id"'));
+  assert.ok(source.includes('actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'));
+  assert.ok(source.includes('Verify downloaded release bundle matches its exact inventory'));
+  assert.ok(source.includes('axiom-release-bundle-redownload'));
+  assert.ok(source.includes('cmp -- "$download_dir/inventory.json" "$verified_inventory"'));
   assert.equal(source.includes('release_ready: true'), false);
   assert.equal(source.includes('production_promoted: true'), false);
 });
