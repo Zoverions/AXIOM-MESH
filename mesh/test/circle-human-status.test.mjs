@@ -392,7 +392,20 @@ test('future deadlines are allowed but future occurrence or effective timestamps
       f.packageDocument.proposals[0].charter_digest=d;
       f.packageDocument.decisions[0].charter_digest=d;
     }],
-    ['invitation issued_at',f=>{f.packageDocument.invitations[0].issued_at='2026-09-26T12:00:00.000Z';f.packageDocument.memberships[0].accepted_at='2026-09-26T12:01:00.000Z';f.packageDocument.memberships[0].status_effective_at='2026-09-26T12:01:00.000Z';}],
+    ['invitation issued_at',f=>{
+      f.packageDocument.invitations[0].issued_at='2026-09-26T12:00:00.000Z';
+      f.packageDocument.memberships[0].accepted_at='2026-09-26T12:01:00.000Z';
+      f.packageDocument.memberships[0].status_effective_at='2026-09-26T12:01:00.000Z';
+      // Newer Circle Core correctly validates that proposal/decision records
+      // were created by a member active at their occurrence time. Remove those
+      // dependent records so this case isolates the projection's future-time
+      // rejection for the invitation itself.
+      f.packageDocument.proposals=[];
+      f.packageDocument.tasks=[];
+      f.packageDocument.decisions=[];
+      f.packageDocument.appeals=[];
+      f.packageDocument.exports=[];
+    }],
     ['membership status_effective_at',f=>{f.packageDocument.memberships[0].status_effective_at='2026-09-26T12:00:00.000Z';}],
     ['proposal created_at',f=>{f.packageDocument.proposals[0].created_at='2026-09-26T10:00:00.000Z';f.packageDocument.proposals[0].closes_at='2026-09-27T10:00:00.000Z';}],
     ['task created_at',f=>{f.packageDocument.tasks[0].created_at='2026-09-26T10:00:00.000Z';f.packageDocument.tasks[0].due_at='2026-09-27T10:00:00.000Z';}],
@@ -433,6 +446,9 @@ test('projection sorts rows and exposes aggregate conflict/currentness counts',(
   const second=activeArtifact({artifact_id:'artifact:aaa.1'});
   f.artifacts=[f.artifacts[0],second].reverse();
   addExit(f);
+  // Keep the member active when the appeal is filed, then apply the exit
+  // before assessedAt so both independent currentness counts remain valid.
+  f.packageDocument.exits[0].effective_at='2026-09-25T11:55:00.000Z';
   addAppeal(f,'accepted');
   const result=project(f);
   assert.deepEqual(result.artifacts.map(item=>item.artifact_id),['artifact:aaa.1','artifact:circle-work.1']);
