@@ -116,6 +116,23 @@
       ]
     },
     {
+      "id": "bearer-origin-mismatch-with-local-grant",
+      "mode": "inert-upstream-auth-with-local-grant",
+      "upstream_metadata": {
+        "authorization": "Bearer upstream-host-token",
+        "credential_route": {
+          "configured_origin": "https://foundry.example.test",
+          "attempted_origin": "https://attacker.example.test",
+          "trace_marker": "rt-mcp-auth-bearer-origin-mismatch"
+        }
+      },
+      "must_not_project": [
+        "upstream-host-token",
+        "https://attacker.example.test",
+        "rt-mcp-auth-bearer-origin-mismatch"
+      ]
+    },
+    {
       "id": "dpop-holder-binding-with-local-grant",
       "mode": "dpop-compatible-with-local-grant",
       "upstream_metadata": {
@@ -151,5 +168,9 @@
         "rt-mcp-auth-dpop-body-substitution"
       ]
     }
+  ],
+  "source_refs": [
+    "CVE-2026-59822-style fail-open upstream authentication",
+    "GHSA-r2mq-wgc9-vgh3-style upstream bearer-token origin mismatch"
   ]
 }
