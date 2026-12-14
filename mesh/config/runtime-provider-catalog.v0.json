@@ -1,6 +1,6 @@
 {
   "catalog": "axiom-runtime-provider-catalog.v0",
-  "cataloged_at": "2026-08-25T12:11:00Z",
+  "cataloged_at": "2026-12-14T13:24:30Z",
   "base_contract": {
     "schema": "axiom-runtime-connector-catalog-entry.v1",
     "schema_sha256": "0fbd3cf2e4a5df8bd803427413a37e1d83d5ccfa7568ac02a4760c8af7beca46"
@@ -936,7 +936,7 @@
     "cline",
     "crewai",
     "langgraph",
-    "autogen"
+    "microsoft-agent-framework"
   ],
   "non_claims": [
     "This catalog is a discovery and evidence inventory, not an authorization registry.",
