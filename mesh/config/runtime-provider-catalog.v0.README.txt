@@ -21,3 +21,7 @@ The provider entries declare only their network service origin, model-inference 
 The local inference entries are separate compute-backend research profiles pinned to exact upstream source commits and reviewed upstream LICENSE files. Their Linux/process compatibility labels do not install software or assert that an executable, listener, model, GPU, adapter, or local service is available. They request no AXIOM actions, capabilities, purposes, destinations, data classes, credentials, network access, workers, or remote execution.
 
 Open-weight model artifacts, specific model versions, SDKs, release artifacts, adapters, and further local inference engines should be cataloged as distinct immutable entries once exact provenance and applicable licensing are pinned. Do not collapse a provider service, model artifact, runtime, adapter, or compute backend into one trust object.
+
+Backlog currentness:
+- Microsoft AutoGen was removed from the active research backlog after its repository was archived and declared unmaintained at verified source commit 8390985108cb1e3881f5f7297765758d8ad2540c.
+- Microsoft Agent Framework is a discovery target only as the named successor. This records no endorsement, package adoption, migration, compatibility, security, execution, or authority claim.
