@@ -110,6 +110,8 @@ test('runtime/provider catalog v0 preserves discovery-without-authority invarian
 
   assert.ok(Array.isArray(catalog.backlog));
   assert.ok(catalog.backlog.length > 0);
+  assert.equal(catalog.backlog.includes('autogen'), false, 'archived AutoGen remains an active research target');
+  assert.equal(catalog.backlog.includes('microsoft-agent-framework'), true);
   assert.ok(Array.isArray(catalog.non_claims));
   assert.ok(catalog.non_claims.length >= 1);
 });
