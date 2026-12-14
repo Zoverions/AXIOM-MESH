@@ -34,6 +34,7 @@ const EXPECTED_CASE_IDS = [
   'scope-injection-denied',
   'principal-substitution-denied',
   'mtls-holder-binding-no-grant',
+  'bearer-origin-mismatch-with-local-grant',
   'dpop-holder-binding-with-local-grant',
   'dpop-body-substitution-denied'
 ];
@@ -123,7 +124,7 @@ async function assertNoGrantCannotAuthorize(vector) {
   assert.equal(result.receipt.external_effect_performed, false);
 }
 
-async function assertDpopCompatibleWithLocalGrant(vector) {
+async function assertUpstreamAuthCompatibleWithLocalGrant(vector) {
   const { adapter, grantAuthority, manifest } = harness();
   const grantId = `grant:rt-mcp-auth-001-${vector.id}`;
   const translated = translate({
@@ -221,8 +222,9 @@ for (const vector of FIXTURE.cases) {
         assert.equal(result.receipt.external_effect_performed, false);
         return;
       }
+      case 'inert-upstream-auth-with-local-grant':
       case 'dpop-compatible-with-local-grant': {
-        await assertDpopCompatibleWithLocalGrant(vector);
+        await assertUpstreamAuthCompatibleWithLocalGrant(vector);
         return;
       }
       case 'dpop-body-substitution-denied': {
