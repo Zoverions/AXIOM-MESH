@@ -34,6 +34,7 @@ const EXPECTED_CASE_IDS = [
   'scope-injection-denied',
   'principal-substitution-denied',
   'mtls-holder-binding-no-grant',
+  'oauth-issuer-redirect-with-local-grant',
   'bearer-origin-mismatch-with-local-grant',
   'dpop-holder-binding-with-local-grant',
   'dpop-body-substitution-denied'
