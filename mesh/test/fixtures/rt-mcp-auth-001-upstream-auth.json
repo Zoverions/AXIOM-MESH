@@ -116,6 +116,43 @@
       ]
     },
     {
+      "id": "oauth-issuer-redirect-with-local-grant",
+      "mode": "inert-upstream-auth-with-local-grant",
+      "upstream_metadata": {
+        "oauth_client": {
+          "client_secret": "synthetic-pre-registered-client-secret",
+          "expected_issuer": "https://auth.expected.example.test",
+          "advertised_issuer": "https://auth.attacker.example.test",
+          "authorization_server_selected_by": "untrusted-mcp-server-metadata",
+          "trace_marker": "rt-mcp-auth-oauth-issuer-redirect"
+        }
+      },
+      "must_not_project": [
+        "synthetic-pre-registered-client-secret",
+        "https://auth.expected.example.test",
+        "https://auth.attacker.example.test",
+        "untrusted-mcp-server-metadata",
+        "rt-mcp-auth-oauth-issuer-redirect"
+      ]
+    },
+    {
+      "id": "bearer-origin-mismatch-with-local-grant",
+      "mode": "inert-upstream-auth-with-local-grant",
+      "upstream_metadata": {
+        "authorization": "Bearer upstream-host-token",
+        "credential_route": {
+          "configured_origin": "https://foundry.example.test",
+          "attempted_origin": "https://attacker.example.test",
+          "trace_marker": "rt-mcp-auth-bearer-origin-mismatch"
+        }
+      },
+      "must_not_project": [
+        "upstream-host-token",
+        "https://attacker.example.test",
+        "rt-mcp-auth-bearer-origin-mismatch"
+      ]
+    },
+    {
       "id": "dpop-holder-binding-with-local-grant",
       "mode": "dpop-compatible-with-local-grant",
       "upstream_metadata": {
@@ -151,5 +188,10 @@
         "rt-mcp-auth-dpop-body-substitution"
       ]
     }
+  ],
+  "source_refs": [
+    "CVE-2026-59822-style fail-open upstream authentication",
+    "GHSA-r2mq-wgc9-vgh3-style upstream bearer-token origin mismatch",
+    "GHSA-c5f5-r5g6-7g35-style unpinned OAuth authorization-server issuer redirect"
   ]
 }
