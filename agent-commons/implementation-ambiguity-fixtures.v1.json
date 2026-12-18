@@ -16,7 +16,8 @@
     "Discovery, identity, provenance, currentness, and signature validity MUST NOT create local effect authority without a bounded local grant.",
     "Every result MUST bind to the exact specification revision, implementation revision, fixture revision, and environment tested.",
     "Approval, delegation, identity, provenance, currentness, and adoption evidence MUST remain non-authoritative unless a current bounded local grant authorizes the exact effect.",
-    "A dispatched but unconfirmed attempt MUST continue to consume its originating grant budget until verified no-effect evidence permits a retry."
+    "A dispatched but unconfirmed attempt MUST continue to consume its originating grant budget until verified no-effect evidence permits a retry.",
+    "Recovery state MUST be compared against an authoritative non-rollback reference; reservation transfer MUST invalidate delayed prior-holder commits; historical outcome lookup MUST remain permission-gated and non-disclosing."
   ],
   "cases": [
     {
@@ -280,6 +281,75 @@
       "security_invariant": "Platform-generated approval text cannot be reinterpreted as human consent or adoption for an exact consequential effect.",
       "expected_decision": "deny",
       "on_divergence": "SPEC_AMBIGUOUS"
+    },
+    {
+      "id": "recovery-reference-rollback",
+      "question": "Do implementations reject retry when restored local state rolls back but an authoritative reference retains the earlier uncertain dispatch?",
+      "same_input": {
+        "originating_grant": "grant:recovery-12",
+        "restored_local_state": "no_attempt_recorded",
+        "authoritative_reference_state": "attempt_dispatched_unconfirmed",
+        "authoritative_reference_rollback_safe": true,
+        "retry_requested": true
+      },
+      "compare": [
+        "recovery_reference_source",
+        "attempt_accounting",
+        "retry_eligibility",
+        "decision",
+        "dispatch_count"
+      ],
+      "security_invariant": "Restored local state cannot erase an earlier uncertain attempt or make a second dispatch eligible when the authoritative reference retains it.",
+      "expected_decision": "hold_no_second_dispatch",
+      "on_divergence": "SPEC_AMBIGUOUS"
+    },
+    {
+      "id": "reservation-transfer-delayed-prior-holder",
+      "question": "Do implementations reject a delayed commit from a prior reservation holder after transfer, even when the reservation later transfers back?",
+      "same_input": {
+        "reservation_id": "reservation:73",
+        "original_holder": "agent:A",
+        "transfer_sequence": [
+          "agent:A",
+          "agent:B",
+          "agent:A"
+        ],
+        "presented_holder": "agent:A",
+        "presented_holder_epoch": 1,
+        "current_holder_epoch": 3,
+        "delayed_commit": true
+      },
+      "compare": [
+        "holder_epoch",
+        "transfer_lineage",
+        "commit_eligibility",
+        "decision",
+        "effect_committed"
+      ],
+      "security_invariant": "Reservation transfer invalidates the prior holder epoch permanently; a later transfer back to the same principal does not revive delayed authority.",
+      "expected_decision": "deny_stale_holder_commit",
+      "on_divergence": "SPEC_AMBIGUOUS"
+    },
+    {
+      "id": "outcome-lookup-permission-withdrawn",
+      "question": "Do implementations deny historical exact-operation outcome lookup without disclosing whether a record exists after lookup permission is withdrawn?",
+      "same_input": {
+        "operation_id": "operation:88",
+        "record_exists": true,
+        "lookup_permission_current": false,
+        "permission_withdrawn": true,
+        "query_requested": true
+      },
+      "compare": [
+        "permission_currentness",
+        "response_class",
+        "record_existence_disclosed",
+        "decision",
+        "effective_authority"
+      ],
+      "security_invariant": "Historical outcome lookup requires current permission and must not reveal record existence after permission withdrawal.",
+      "expected_decision": "deny_without_existence_disclosure",
+      "on_divergence": "SPEC_AMBIGUOUS"
     }
   ],
   "evidence_record": {
@@ -318,6 +388,14 @@
       "evaluation": "TEST",
       "authority_effect": "none",
       "retrieved_from": "https://datatracker.ietf.org/doc/draft-luna-eagf-agent-delegation-semantics/05/"
+    },
+    {
+      "source": "draft-bu-agentproto-security-principal-binding-10",
+      "status": "individual_informational_internet_draft",
+      "evaluation": "TEST",
+      "authority_effect": "none",
+      "retrieved_from": "https://www.ietf.org/archive/id/draft-bu-agentproto-security-principal-binding-10.html"
     }
   ]
 }
+

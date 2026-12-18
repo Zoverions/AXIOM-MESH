@@ -49,7 +49,7 @@ test('corpus covers signature semantics, provenance, scope, replay, grant bindin
   const corpus = await loadCorpus();
   const ids = new Set(corpus.cases.map(({ id }) => id));
 
-  assert.equal(corpus.cases.length, 14);
+  assert.equal(corpus.cases.length, 17);
   assert.equal(ids.size, corpus.cases.length);
 
   for (const required of [
@@ -110,6 +110,11 @@ test('draft-derived approval and delegation fixtures remain fail-closed and non-
         source: 'draft-luna-eagf-agent-delegation-semantics-05',
         evaluation: 'TEST',
         authority_effect: 'none'
+      },
+      {
+        source: 'draft-bu-agentproto-security-principal-binding-10',
+        evaluation: 'TEST',
+        authority_effect: 'none'
       }
     ]
   );
@@ -119,7 +124,10 @@ test('draft-derived approval and delegation fixtures remain fail-closed and non-
     'approval-target-state-drift',
     'parallel-descendant-cumulative-bound',
     'unconfirmed-dispatch-retry',
-    'platform-approval-not-human-adoption'
+    'platform-approval-not-human-adoption',
+    'recovery-reference-rollback',
+    'reservation-transfer-delayed-prior-holder',
+    'outcome-lookup-permission-withdrawn'
   ]) {
     assert.ok(byId.has(id), id);
     assert.equal(byId.get(id).on_divergence, 'SPEC_AMBIGUOUS', id);
@@ -136,9 +144,22 @@ test('draft-derived approval and delegation fixtures remain fail-closed and non-
     'hold_no_second_dispatch'
   );
   assert.equal(byId.get('platform-approval-not-human-adoption').expected_decision, 'deny');
+  assert.equal(
+    byId.get('recovery-reference-rollback').expected_decision,
+    'hold_no_second_dispatch'
+  );
+  assert.equal(
+    byId.get('reservation-transfer-delayed-prior-holder').expected_decision,
+    'deny_stale_holder_commit'
+  );
+  assert.equal(
+    byId.get('outcome-lookup-permission-withdrawn').expected_decision,
+    'deny_without_existence_disclosure'
+  );
 
   assert.match(
     corpus.rules.join('\n'),
     /dispatched but unconfirmed attempt MUST continue to consume its originating grant budget/i
   );
 });
+
