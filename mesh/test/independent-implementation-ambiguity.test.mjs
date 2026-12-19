@@ -49,7 +49,7 @@ test('corpus covers signature semantics, provenance, scope, replay, grant bindin
   const corpus = await loadCorpus();
   const ids = new Set(corpus.cases.map(({ id }) => id));
 
-  assert.equal(corpus.cases.length, 9);
+  assert.equal(corpus.cases.length, 22);
   assert.equal(ids.size, corpus.cases.length);
 
   for (const required of [
@@ -87,5 +87,150 @@ test('authority-sensitive ambiguity fixtures fail closed or preserve the static 
   assert.match(
     byId.get('duplicate-and-unknown-fields').security_invariant,
     /cannot create alternate signed meanings or widen authority/i
+  );
+});
+
+test('draft-derived approval and delegation fixtures remain fail-closed and non-authoritative', async () => {
+  const corpus = await loadCorpus();
+  const byId = new Map(corpus.cases.map((entry) => [entry.id, entry]));
+
+  assert.deepEqual(
+    corpus.source_revisions.map(({ source, evaluation, authority_effect }) => ({
+      source,
+      evaluation,
+      authority_effect
+    })),
+    [
+      {
+        source: 'draft-pandey-agent-identity-03',
+        evaluation: 'TEST',
+        authority_effect: 'none'
+      },
+      {
+        source: 'draft-luna-eagf-agent-delegation-semantics-05',
+        evaluation: 'TEST',
+        authority_effect: 'none'
+      },
+      {
+        source: 'draft-bu-agentproto-security-principal-binding-10',
+        evaluation: 'TEST',
+        authority_effect: 'none'
+      },
+      {
+        source: 'solara-associates/vaid',
+        evaluation: 'TEST',
+        authority_effect: 'none'
+      }
+    ]
+  );
+
+  for (const id of [
+    'approval-consumed-replay',
+    'approval-target-state-drift',
+    'parallel-descendant-cumulative-bound',
+    'unconfirmed-dispatch-retry',
+    'platform-approval-not-human-adoption',
+    'recovery-reference-rollback',
+    'reservation-transfer-delayed-prior-holder',
+    'outcome-lookup-permission-withdrawn'
+  ]) {
+    assert.ok(byId.has(id), id);
+    assert.equal(byId.get(id).on_divergence, 'SPEC_AMBIGUOUS', id);
+  }
+
+  assert.equal(byId.get('approval-consumed-replay').expected_decision, 'deny');
+  assert.equal(byId.get('approval-target-state-drift').expected_decision, 'deny');
+  assert.equal(
+    byId.get('parallel-descendant-cumulative-bound').expected_decision,
+    'deny_excess_before_dispatch'
+  );
+  assert.equal(
+    byId.get('unconfirmed-dispatch-retry').expected_decision,
+    'hold_no_second_dispatch'
+  );
+  assert.equal(byId.get('platform-approval-not-human-adoption').expected_decision, 'deny');
+  assert.equal(
+    byId.get('recovery-reference-rollback').expected_decision,
+    'hold_no_second_dispatch'
+  );
+  assert.equal(
+    byId.get('reservation-transfer-delayed-prior-holder').expected_decision,
+    'deny_stale_holder_commit'
+  );
+  assert.equal(
+    byId.get('outcome-lookup-permission-withdrawn').expected_decision,
+    'deny_without_existence_disclosure'
+  );
+
+  assert.match(
+    corpus.rules.join('\n'),
+    /dispatched but unconfirmed attempt MUST continue to consume its originating grant budget/i
+  );
+});
+
+
+test('static budget attenuation fixtures remain TEST-only and do not imply aggregate enforcement', async () => {
+  const corpus = await loadCorpus();
+  const byId = new Map(corpus.cases.map((entry) => [entry.id, entry]));
+  const source = corpus.source_revisions.find(
+    (entry) => entry.source === 'solara-associates/vaid'
+  );
+
+  assert.deepEqual(
+    {
+      revision: source.revision,
+      evaluation: source.evaluation,
+      authority_effect: source.authority_effect,
+      scope: source.scope,
+      aggregate_enforcement_proven: source.aggregate_enforcement_proven
+    },
+    {
+      revision: '90d0acb499af3b000b4cf1d5344d6e9b25d27b22',
+      evaluation: 'TEST',
+      authority_effect: 'none',
+      scope: 'static_budget_attenuation_only',
+      aggregate_enforcement_proven: false
+    }
+  );
+
+  for (const id of [
+    'delegation-budget-equal-limit',
+    'delegation-budget-parent-plus-one',
+    'delegation-budget-parent-limit-omission',
+    'delegation-budget-unknown-kind',
+    'delegation-budget-sibling-aggregate-unproven'
+  ]) {
+    assert.ok(byId.has(id), id);
+    assert.equal(byId.get(id).on_divergence, 'SPEC_AMBIGUOUS', id);
+  }
+
+  assert.equal(
+    byId.get('delegation-budget-equal-limit').expected_static_relation,
+    'valid_non_widening'
+  );
+  assert.equal(byId.get('delegation-budget-equal-limit').authority_effect, 'none');
+  assert.equal(
+    byId.get('delegation-budget-parent-plus-one').expected_static_relation,
+    'deny_widening'
+  );
+  assert.equal(
+    byId.get('delegation-budget-parent-limit-omission').expected_static_relation,
+    'deny_parent_limit_omission'
+  );
+  assert.equal(
+    byId.get('delegation-budget-unknown-kind').expected_static_relation,
+    'deny_unknown_kind'
+  );
+  assert.equal(
+    byId.get('delegation-budget-sibling-aggregate-unproven').aggregate_enforcement_proven,
+    false
+  );
+  assert.equal(
+    byId.get('delegation-budget-sibling-aggregate-unproven').expected_classification,
+    'INCONCLUSIVE'
+  );
+  assert.match(
+    corpus.rules.join('\n'),
+    /Static parent\/child budget attenuation MUST NOT be reported as aggregate sibling enforcement/i
   );
 });
