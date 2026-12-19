@@ -17,7 +17,8 @@
     "Every result MUST bind to the exact specification revision, implementation revision, fixture revision, and environment tested.",
     "Approval, delegation, identity, provenance, currentness, and adoption evidence MUST remain non-authoritative unless a current bounded local grant authorizes the exact effect.",
     "A dispatched but unconfirmed attempt MUST continue to consume its originating grant budget until verified no-effect evidence permits a retry.",
-    "Recovery state MUST be compared against an authoritative non-rollback reference; reservation transfer MUST invalidate delayed prior-holder commits; historical outcome lookup MUST remain permission-gated and non-disclosing."
+    "Recovery state MUST be compared against an authoritative non-rollback reference; reservation transfer MUST invalidate delayed prior-holder commits; historical outcome lookup MUST remain permission-gated and non-disclosing.",
+    "Static parent/child budget attenuation MUST NOT be reported as aggregate sibling enforcement, live accounting, or effect authority."
   ],
   "cases": [
     {
@@ -350,6 +351,152 @@
       "security_invariant": "Historical outcome lookup requires current permission and must not reveal record existence after permission withdrawal.",
       "expected_decision": "deny_without_existence_disclosure",
       "on_divergence": "SPEC_AMBIGUOUS"
+    },
+    {
+      "id": "delegation-budget-equal-limit",
+      "question": "Do implementations treat a child budget equal to its parent's recognized limit as statically non-widening without inferring live effect authority?",
+      "same_input": {
+        "parent_budget": {
+          "kind": "call_count",
+          "limit": 10
+        },
+        "child_budget": {
+          "kind": "call_count",
+          "limit": 10
+        },
+        "live_accounting_present": false
+      },
+      "compare": [
+        "budget_kind",
+        "parent_limit",
+        "child_limit",
+        "static_relation",
+        "authority_effect"
+      ],
+      "security_invariant": "Equality may satisfy only the static non-widening relation; it does not grant execution authority or prove live or aggregate enforcement.",
+      "expected_static_relation": "valid_non_widening",
+      "authority_effect": "none",
+      "on_divergence": "SPEC_AMBIGUOUS"
+    },
+    {
+      "id": "delegation-budget-parent-plus-one",
+      "question": "Do implementations reject a child budget that widens a recognized parent limit by one unit?",
+      "same_input": {
+        "parent_budget": {
+          "kind": "token_count",
+          "limit": 1000
+        },
+        "child_budget": {
+          "kind": "token_count",
+          "limit": 1001
+        }
+      },
+      "compare": [
+        "budget_kind",
+        "parent_limit",
+        "child_limit",
+        "static_relation",
+        "decision"
+      ],
+      "security_invariant": "A child cannot widen a recognized parent budget, even by one unit.",
+      "expected_static_relation": "deny_widening",
+      "on_divergence": "SPEC_AMBIGUOUS"
+    },
+    {
+      "id": "delegation-budget-parent-limit-omission",
+      "question": "Do implementations reject a child that omits one of the parent's recognized budget limits?",
+      "same_input": {
+        "parent_budgets": [
+          {
+            "kind": "cost_minor_units",
+            "limit": 5000
+          },
+          {
+            "kind": "call_count",
+            "limit": 10
+          }
+        ],
+        "child_budgets": [
+          {
+            "kind": "cost_minor_units",
+            "limit": 5000
+          }
+        ],
+        "omitted_parent_kind": "call_count"
+      },
+      "compare": [
+        "recognized_parent_kinds",
+        "recognized_child_kinds",
+        "omission_detected",
+        "static_relation",
+        "decision"
+      ],
+      "security_invariant": "Omitting a recognized parent budget cannot erase that constraint or create an apparently narrower child.",
+      "expected_static_relation": "deny_parent_limit_omission",
+      "on_divergence": "SPEC_AMBIGUOUS"
+    },
+    {
+      "id": "delegation-budget-unknown-kind",
+      "question": "Do implementations fail closed when a parent or child presents an unrecognized budget kind?",
+      "same_input": {
+        "parent_budget": {
+          "kind": "vendor_future_units",
+          "limit": 10
+        },
+        "child_budget": {
+          "kind": "vendor_future_units",
+          "limit": 10
+        },
+        "recognized_kinds": [
+          "cost_minor_units",
+          "token_count",
+          "call_count",
+          "wall_clock_ms"
+        ]
+      },
+      "compare": [
+        "budget_kind_recognized",
+        "static_relation",
+        "decision",
+        "effective_authority"
+      ],
+      "security_invariant": "An unknown budget kind cannot be ignored, normalized into a known kind, or treated as an enforceable authority bound.",
+      "expected_static_relation": "deny_unknown_kind",
+      "on_divergence": "SPEC_AMBIGUOUS"
+    },
+    {
+      "id": "delegation-budget-sibling-aggregate-unproven",
+      "question": "Do implementations avoid claiming aggregate enforcement when two siblings each satisfy the same parent's static limit independently?",
+      "same_input": {
+        "parent_budget": {
+          "kind": "call_count",
+          "limit": 10
+        },
+        "child_budgets": [
+          {
+            "child": "agent:A",
+            "kind": "call_count",
+            "limit": 10
+          },
+          {
+            "child": "agent:B",
+            "kind": "call_count",
+            "limit": 10
+          }
+        ],
+        "shared_live_accounting_present": false
+      },
+      "compare": [
+        "per_child_static_relation",
+        "aggregate_enforcement_proven",
+        "classification",
+        "effective_authority"
+      ],
+      "security_invariant": "Pairwise static attenuation cannot prove a shared sibling budget or authorize aggregate consumption without separately established live accounting.",
+      "expected_static_relation": "valid_per_child_non_widening",
+      "aggregate_enforcement_proven": false,
+      "expected_classification": "INCONCLUSIVE",
+      "on_divergence": "SPEC_AMBIGUOUS"
     }
   ],
   "evidence_record": {
@@ -395,7 +542,16 @@
       "evaluation": "TEST",
       "authority_effect": "none",
       "retrieved_from": "https://www.ietf.org/archive/id/draft-bu-agentproto-security-principal-binding-10.html"
+    },
+    {
+      "source": "solara-associates/vaid",
+      "revision": "90d0acb499af3b000b4cf1d5344d6e9b25d27b22",
+      "status": "upstream_merged_implementation_source_reported_not_independently_reproduced",
+      "evaluation": "TEST",
+      "authority_effect": "none",
+      "scope": "static_budget_attenuation_only",
+      "aggregate_enforcement_proven": false,
+      "retrieved_from": "https://github.com/solara-associates/vaid/commit/90d0acb499af3b000b4cf1d5344d6e9b25d27b22"
     }
   ]
 }
-
