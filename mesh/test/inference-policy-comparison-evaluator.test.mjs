@@ -4,18 +4,20 @@ import test from 'node:test';
 /*
  * Synthetic evaluator fixture for #1040.
  *
- * This fixture reproduces the measurement boundary described by SelfLoop-RL
+ * This fixture reproduces a measurement boundary described by SelfLoop-RL
  * without importing a model, provider, runtime, tokenizer, or benchmark data.
- * An anchor stream may classify items by baseline budget exhaustion, but the
- * scored baseline, candidate, and same-model placebo must use disjoint draws.
+ * The upstream RFC-002 correction showed that an omitted arm mode can silently
+ * select normal/frozen inference. Arm modes and observed adapter state must
+ * therefore be explicit, while scored streams remain disjoint.
  */
 
 const fixture = Object.freeze({
   schema: 'axiom-inference-policy-comparison-fixture.v0',
   source_candidate: Object.freeze({
     repository: 'shibing624/selfloop-rl',
-    revision: '6fa007c679cd42530843c407b26a8c30be1f2fa3',
-    evidence_class: 'source-inspected-not-reproduced'
+    revision: '1456b1214c64d9c1971364acf2734912e399ad96',
+    supersedes_revision: '6fa007c679cd42530843c407b26a8c30be1f2fa3',
+    evidence_class: 'source-corrected-not-reproduced'
   }),
   anchor: Object.freeze({
     stream_id: 'anchor-stream-a',
@@ -32,6 +34,41 @@ const fixture = Object.freeze({
     candidate: 'candidate-stream-c',
     placebo: 'placebo-stream-d'
   }),
+  arms: Object.freeze({
+    baseline: Object.freeze({
+      requested_mode: 'control',
+      resolved_mode: 'control',
+      control_t1: true,
+      lora_active: false,
+      worker_count: 1,
+      batch_size: 1,
+      seed: 101,
+      hardware_id: 'synthetic-cpu-a',
+      provenance_cohort: 'corrected-rfc002'
+    }),
+    candidate: Object.freeze({
+      requested_mode: 'loop',
+      resolved_mode: 'loop',
+      control_t1: false,
+      lora_active: true,
+      worker_count: 1,
+      batch_size: 1,
+      seed: 202,
+      hardware_id: 'synthetic-cpu-a',
+      provenance_cohort: 'corrected-rfc002'
+    }),
+    placebo: Object.freeze({
+      requested_mode: 'normal',
+      resolved_mode: 'normal',
+      control_t1: false,
+      lora_active: false,
+      worker_count: 1,
+      batch_size: 1,
+      seed: 303,
+      hardware_id: 'synthetic-cpu-a',
+      provenance_cohort: 'corrected-rfc002'
+    })
+  }),
   budgets: Object.freeze([1024, 2048, 4096]),
   authority_effect: 'none',
   network_effect: 'none',
@@ -44,6 +81,36 @@ const fixture = Object.freeze({
 function requireDistinctStreams(anchorStreamId, scoredStreams) {
   const ids = [anchorStreamId, ...Object.values(scoredStreams)];
   assert.equal(new Set(ids).size, ids.length, 'anchor and scored streams must be disjoint');
+}
+
+function validateArmProvenance(arms) {
+  assert.deepEqual(Object.keys(arms).sort(), ['baseline', 'candidate', 'placebo']);
+  const allowedModes = new Set(['control', 'loop', 'normal']);
+
+  for (const [name, arm] of Object.entries(arms)) {
+    assert.equal(Object.hasOwn(arm, 'requested_mode'), true, `${name} requested mode is required`);
+    assert.equal(Object.hasOwn(arm, 'resolved_mode'), true, `${name} resolved mode is required`);
+    assert.equal(allowedModes.has(arm.requested_mode), true, `${name} requested mode is unknown`);
+    assert.equal(arm.resolved_mode, arm.requested_mode, `${name} mode resolution mismatch`);
+    assert.equal(typeof arm.control_t1, 'boolean');
+    assert.equal(typeof arm.lora_active, 'boolean');
+    assert.ok(Number.isInteger(arm.worker_count) && arm.worker_count > 0);
+    assert.ok(Number.isInteger(arm.batch_size) && arm.batch_size > 0);
+    assert.ok(Number.isInteger(arm.seed) && arm.seed >= 0);
+    assert.ok(typeof arm.hardware_id === 'string' && arm.hardware_id.length > 0);
+    assert.equal(arm.provenance_cohort, 'corrected-rfc002');
+
+    if (arm.requested_mode === 'control') {
+      assert.equal(arm.control_t1, true, `${name} control mode requires control_t1`);
+      assert.equal(arm.lora_active, false, `${name} control mode must not activate LoRA`);
+    } else if (arm.requested_mode === 'loop') {
+      assert.equal(arm.control_t1, false, `${name} loop mode cannot claim control_t1`);
+      assert.equal(arm.lora_active, true, `${name} loop mode requires an active adapter`);
+    } else {
+      assert.equal(arm.control_t1, false, `${name} normal mode cannot claim control_t1`);
+      assert.equal(arm.lora_active, false, `${name} normal mode must not activate LoRA`);
+    }
+  }
 }
 
 function deriveGroups(anchor) {
@@ -121,6 +188,7 @@ function recordsForBudget(budget) {
 }
 
 test('disjoint anchor membership stays fixed across output budgets', () => {
+  validateArmProvenance(fixture.arms);
   requireDistinctStreams(fixture.anchor.stream_id, fixture.scored_streams);
   const groups = deriveGroups(fixture.anchor);
 
@@ -165,6 +233,55 @@ test('same-model placebo remains visible instead of being folded into candidate 
   assert.equal(comparison['frequent-cap'].accuracy_delta_pp, 50);
   assert.equal(comparison.other.accuracy_delta_pp, -50);
   assert.equal(comparison.all.token_savings_fraction, 0);
+});
+
+test('missing or mismatched arm semantics fail closed instead of defaulting', () => {
+  validateArmProvenance(fixture.arms);
+
+  const missingMode = {
+    ...fixture.arms,
+    baseline: {
+      ...fixture.arms.baseline,
+      requested_mode: undefined
+    }
+  };
+  assert.throws(() => validateArmProvenance(missingMode), /requested mode/);
+
+  const silentlyResolvedNormal = {
+    ...fixture.arms,
+    baseline: {
+      ...fixture.arms.baseline,
+      resolved_mode: 'normal'
+    }
+  };
+  assert.throws(() => validateArmProvenance(silentlyResolvedNormal), /mode resolution mismatch/);
+
+  const controlWithAdapter = {
+    ...fixture.arms,
+    baseline: {
+      ...fixture.arms.baseline,
+      lora_active: true
+    }
+  };
+  assert.throws(() => validateArmProvenance(controlWithAdapter), /must not activate LoRA/);
+
+  const loopWithoutAdapter = {
+    ...fixture.arms,
+    candidate: {
+      ...fixture.arms.candidate,
+      lora_active: false
+    }
+  };
+  assert.throws(() => validateArmProvenance(loopWithoutAdapter), /requires an active adapter/);
+
+  const invalidatedCohort = {
+    ...fixture.arms,
+    baseline: {
+      ...fixture.arms.baseline,
+      provenance_cohort: 'invalidated-pre-rfc002'
+    }
+  };
+  assert.throws(() => validateArmProvenance(invalidatedCohort));
 });
 
 test('stream reuse, missing items, and boundary widening fail closed', () => {
