@@ -364,3 +364,149 @@ test('possession contract remains unwired from runtime servers and exposes no se
   }
   assert.doesNotMatch(proofSource, /private_key_spki|private_key_pem|secret_material:/);
 });
+
+
+async function createPossessionAttestationForRequest(t, requestDigest) {
+  const fixture = await possessionFixture(t);
+  const challenge = createChallenge(fixture, { requestDigest });
+  const response = signChallenge(fixture, challenge);
+  const attestation = attestCircleCredentialPossession(fixture.hypervisor, {
+    challenge,
+    response,
+    hypervisorPublicKey: fixture.hypervisor.publicKey,
+    credentialPolicy: fixture.input.credentialPolicy,
+    circlePackage: fixture.input.circlePackage,
+    credentialLifecycle: fixture.credentialLifecycle,
+    lifecycleHead: fixture.lifecycleHead,
+    nowSeconds: NOW_SECONDS + 1,
+    maxTtlSeconds: 20
+  });
+  return { fixture, attestation };
+}
+
+test('valid possession attestation is bound to one connection and peer context', async t => {
+  const originalRequestDigest = digestObject({
+    schema: 'test-attested-transport-context.v0',
+    connection_id: 'connection.alpha',
+    peer_id: 'grid.alpha',
+    operation: 'invitation.beta'
+  });
+  const relayedRequestDigest = digestObject({
+    schema: 'test-attested-transport-context.v0',
+    connection_id: 'connection.beta',
+    peer_id: 'grid.alpha',
+    operation: 'invitation.beta'
+  });
+  const { fixture, attestation } = await createPossessionAttestationForRequest(t, originalRequestDigest);
+
+  const verified = verifyCircleCredentialPossessionAttestation(attestation, fixture.hypervisor.publicKey, {
+    requestDigest: originalRequestDigest,
+    lifecycleHeadDigest: fixture.lifecycleHead.lifecycle_head_digest,
+    circleId: FIXTURE_CIRCLE_ID,
+    membershipId: FIXTURE_MEMBERSHIP_ID,
+    principalId: FIXTURE_PRINCIPAL,
+    credentialId: FIXTURE_CREDENTIAL_ID,
+    nowSeconds: NOW_SECONDS + 2,
+    maxAgeSeconds: 60
+  });
+  assert.equal(verified.valid, true);
+
+  assert.throws(
+    () => verifyCircleCredentialPossessionAttestation(attestation, fixture.hypervisor.publicKey, {
+      requestDigest: relayedRequestDigest,
+      lifecycleHeadDigest: fixture.lifecycleHead.lifecycle_head_digest,
+      circleId: FIXTURE_CIRCLE_ID,
+      membershipId: FIXTURE_MEMBERSHIP_ID,
+      principalId: FIXTURE_PRINCIPAL,
+      credentialId: FIXTURE_CREDENTIAL_ID,
+      nowSeconds: NOW_SECONDS + 2,
+      maxAgeSeconds: 60
+    }),
+    error => error?.code === 'circle_possession_attestation_context_mismatch'
+  );
+});
+
+test('attestation cannot survive operation or authority-currentness drift', async t => {
+  const originalRequestDigest = digestObject({
+    schema: 'test-attested-effect-context.v0',
+    operation: 'invitation.beta',
+    authority_epoch: 7
+  });
+  const changedOperationDigest = digestObject({
+    schema: 'test-attested-effect-context.v0',
+    operation: 'invitation.gamma',
+    authority_epoch: 7
+  });
+  const changedAuthorityDigest = digestObject({
+    schema: 'test-attested-effect-context.v0',
+    operation: 'invitation.beta',
+    authority_epoch: 8
+  });
+  const { fixture, attestation } = await createPossessionAttestationForRequest(t, originalRequestDigest);
+
+  for (const requestDigest of [changedOperationDigest, changedAuthorityDigest]) {
+    assert.throws(
+      () => verifyCircleCredentialPossessionAttestation(attestation, fixture.hypervisor.publicKey, {
+        requestDigest,
+        lifecycleHeadDigest: fixture.lifecycleHead.lifecycle_head_digest,
+        circleId: FIXTURE_CIRCLE_ID,
+        membershipId: FIXTURE_MEMBERSHIP_ID,
+        principalId: FIXTURE_PRINCIPAL,
+        credentialId: FIXTURE_CREDENTIAL_ID,
+        nowSeconds: NOW_SECONDS + 2,
+        maxAgeSeconds: 60
+      }),
+      error => error?.code === 'circle_possession_attestation_context_mismatch'
+    );
+  }
+});
+
+test('authenticated transport cannot launder an unverified bearer claim into attestation', async t => {
+  const { fixture, attestation } = await createPossessionAttestationForRequest(t, REQUEST_DIGEST);
+  const withBearerClaim = structuredClone(attestation);
+  withBearerClaim.statement.bearer_jwt = 'eyJhbGciOiJub25lIn0.eyJyb2xlIjoiYWRtaW4ifQ.';
+
+  assert.throws(
+    () => verifyCircleCredentialPossessionAttestation(withBearerClaim, fixture.hypervisor.publicKey, {
+      requestDigest: REQUEST_DIGEST,
+      lifecycleHeadDigest: fixture.lifecycleHead.lifecycle_head_digest,
+      circleId: FIXTURE_CIRCLE_ID,
+      membershipId: FIXTURE_MEMBERSHIP_ID,
+      principalId: FIXTURE_PRINCIPAL,
+      credentialId: FIXTURE_CREDENTIAL_ID,
+      nowSeconds: NOW_SECONDS + 2,
+      maxAgeSeconds: 60
+    }),
+    /Circle credential possession attestation statement fields are invalid/
+  );
+});
+
+test('early possession evidence cannot substitute for fresh final-effect authorization', async t => {
+  const { fixture, attestation } = await createPossessionAttestationForRequest(t, REQUEST_DIGEST);
+  const verified = verifyCircleCredentialPossessionAttestation(attestation, fixture.hypervisor.publicKey, {
+    requestDigest: REQUEST_DIGEST,
+    lifecycleHeadDigest: fixture.lifecycleHead.lifecycle_head_digest,
+    circleId: FIXTURE_CIRCLE_ID,
+    membershipId: FIXTURE_MEMBERSHIP_ID,
+    principalId: FIXTURE_PRINCIPAL,
+    credentialId: FIXTURE_CREDENTIAL_ID,
+    nowSeconds: NOW_SECONDS + 2,
+    maxAgeSeconds: 60
+  });
+  assert.equal(verified.runtime_authority, false);
+  assert.equal(verified.external_effect_authority, false);
+
+  assert.throws(
+    () => verifyCircleCredentialPossessionAttestation(attestation, fixture.hypervisor.publicKey, {
+      requestDigest: REQUEST_DIGEST,
+      lifecycleHeadDigest: fixture.lifecycleHead.lifecycle_head_digest,
+      circleId: FIXTURE_CIRCLE_ID,
+      membershipId: FIXTURE_MEMBERSHIP_ID,
+      principalId: FIXTURE_PRINCIPAL,
+      credentialId: FIXTURE_CREDENTIAL_ID,
+      nowSeconds: NOW_SECONDS + 62,
+      maxAgeSeconds: 60
+    }),
+    error => error?.code === 'stale_circle_possession_attestation'
+  );
+});
