@@ -637,6 +637,7 @@ const REQUIRED_CONTENT = Object.freeze({
   'docs/security/INDEPENDENT-SECURITY-REVIEW.md': [
     '## Review policy and trust model',
     '## Findings and disposition contract',
+    '### Security-fix verification evidence',
     '## Fail-closed verification',
     '## Conformance evidence and non-claims'
   ],
