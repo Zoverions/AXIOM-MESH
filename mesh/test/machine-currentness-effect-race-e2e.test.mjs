@@ -298,7 +298,10 @@ test('natural authority expiry before release denies with zero machine builtin i
   const reached = deferred();
   const resume = deferred();
   const invocations = { value: 0 };
-  const expiresAt = new Date(Date.now() + 2_000).toISOString();
+  // Keep startup latency outside the expiry race; leave I/O timers real.
+  const start = Date.now();
+  t.mock.timers.enable({ apis: ['Date'], now: start });
+  const expiresAt = new Date(start + 2_000).toISOString();
   const root = machineRoot({ id: 'agent.currentness-race.expiry', expiresAt });
   const f = await fixture(t, {
     root,
@@ -329,7 +332,9 @@ test('natural authority expiry before release denies with zero machine builtin i
     idempotencyKey: 'machine-currentness-race-expiry-0001'
   });
   await reached.promise;
-  await new Promise(resolve => setTimeout(resolve, Math.max(0, Date.parse(expiresAt) - Date.now() + 25)));
+  // The request is admitted and held before release. Cross only the
+  // declared authority expiry while the capability itself is still current.
+  t.mock.timers.setTime(Date.parse(expiresAt) + 25);
   resume.resolve();
 
   const result = await pending;
