@@ -20,6 +20,7 @@ import {
 
 const manifestUrl = new URL('../../agent-commons/mcp-readonly-lab.json', import.meta.url);
 const sourceUrl = new URL('../src/lib/agent-commons-mcp-readonly.mjs', import.meta.url);
+const repositoryDiscoveryUrl = new URL('../../agent-discovery.json', import.meta.url);
 
 function meta({
   protocolVersion = MCP_PROTOCOL_VERSION,
@@ -143,6 +144,61 @@ test('MCP server/discover exposes only the pinned version and read-only tools ca
   assert.equal(response.result.cacheScope, 'public');
   assert.match(response.result.instructions, /Discovery is not authorization/);
   assert.doesNotMatch(response.result.instructions, /write-capable tools are available/i);
+});
+
+// Synthetic SEP-2127 metadata only. The laboratory neither validates cards nor resolves remotes.
+function serverCard(protocolVersion) {
+  return {
+    name: 'invalid.example/axiom-fixture',
+    version: '1.0.0',
+    description: 'Synthetic catalog entry, never fetched',
+    remotes: [{
+      type: 'streamable-http',
+      url: 'https://catalog-fixture.invalid/mcp',
+      supportedProtocolVersions: [protocolVersion]
+    }]
+  };
+}
+
+test('an MCP Server Card alone supplies no runtime compatibility or authority evidence', async () => {
+  const card = serverCard(MCP_PROTOCOL_VERSION);
+  const discover = frame({ id: 'card-is-not-runtime-evidence' });
+  const discovery = JSON.parse(await readFile(repositoryDiscoveryUrl, 'utf8'));
+  const lab = validateAgentCommonsMcpReadonlyManifest(await committedManifest());
+
+  assert.equal(discovery.protocols.mcp_server_card, 'not_published');
+  assert.equal(lab.compatibility_claimed, false);
+  assert.equal(lab.network_listener, false);
+
+  // A card is not an accepted discovery parameter, even if its stated version agrees.
+  assertError(await handle(frame({ extraParams: { serverCard: card } })),
+    MCP_ERROR_CODES.invalid_params, 'InvalidParams');
+
+  // The same text is inert inside accepted, self-reported client metadata.
+  const supplied = await handle(frame({
+    id: discover.body.id,
+    requestMeta: meta({ clientCapabilities: { serverCard: card } })
+  }));
+  assert.deepEqual(supplied, await handle(discover));
+  assert.match(supplied.result.instructions, /Discovery is not authorization/);
+});
+
+test('an MCP Server Card cannot override independently pinned offline protocol evidence', async () => {
+  const card = serverCard('2025-11-25');
+  const requestMeta = meta({ clientCapabilities: { serverCard: card } });
+  const pinned = await handle(frame({ id: 'pinned-version' }));
+  assert.deepEqual(pinned.result.supportedVersions, [MCP_PROTOCOL_VERSION]);
+  assert.notDeepEqual(card.remotes[0].supportedProtocolVersions, pinned.result.supportedVersions);
+
+  // Conflicting catalog claims cannot change the result or enable their advertised version.
+  assert.deepEqual(await handle(frame({ id: 'pinned-version', requestMeta })), pinned);
+  const claimedVersion = card.remotes[0].supportedProtocolVersions[0];
+  const rejected = await handle(frame({
+    headerProtocolVersion: claimedVersion,
+    requestMeta: meta({ protocolVersion: claimedVersion, clientCapabilities: { serverCard: card } })
+  }));
+  assertError(rejected, MCP_ERROR_CODES.unsupported_protocol_version, 'UnsupportedProtocolVersion');
+  assert.deepEqual(rejected.error.data.supported, pinned.result.supportedVersions);
 });
 
 test('MCP tools/list is deterministic, public-cache scoped, and declares only zero-argument read tools', async () => {
